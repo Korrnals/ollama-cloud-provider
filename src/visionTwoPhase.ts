@@ -227,6 +227,40 @@ export function noteWarmScheduled(): void {
 }
 
 /**
+ * v0224 (P3, task v0224-p3-warm-drain-spin) — registers ONE settled
+ * warm entry around the given launch chain so every schedule is
+ * accounted for even when the chain EARLY-EXITS without describing
+ * (no vision model; no API key; capture filtered away). The drain
+ * seam waits until `warmRegisteredEver` reaches the schedule snapshot
+ * taken at drain start — an unregistered schedule used to spin the
+ * setImmediate loop forever.
+ *
+ * Semantics:
+ *   - `warmRegisteredEver` counts REGISTRATIONS (monotonic, never
+ *     decremented) — a stub registers `Promise.resolve()` and settles
+ *     immediately, so the drain's allSettled round over it is a no-op;
+ *   - the stub entry is removed from {@link inFlightWarms} in the same
+ *     settled microtask — the live registry stays EMPTY between turns
+ *     exactly as before (no lingering entry can delay a LATER drain,
+ *     and the pre-drain-schedules-all-settle / post-drain-belong-to-
+ *     next-drain contract is untouched);
+ *   - production never calls the drain, so the extra registry entry is
+ *     zero-cost bookkeeping; the warm-chain body runs byte-identical
+ *     (single registration wrapper — no path can register twice).
+ */
+export async function runWarmRegistration(
+  chain: () => Promise<void>,
+): Promise<void> {
+  warmRegisteredEver += 1;
+  const tracked = Promise.resolve()
+    .then(chain)
+    .catch(() => undefined);
+  inFlightWarms.add(tracked);
+  await tracked;
+  inFlightWarms.delete(tracked);
+}
+
+/**
  * v0223 (D1, test seam) — resolves when EVERY in-flight cache-warm
  * describe has settled (resolved or rejected; `launchWarmDescribe`
  * turns rejections into log lines, so rejections are already handled
@@ -242,6 +276,19 @@ export function noteWarmScheduled(): void {
  */
 export async function drainVisionWarmDescribes(): Promise<void> {
   const schedulesAtStart = warmSchedulesIssued;
+  // v0224 (P3, task v0224-p3-warm-drain-spin) — LAST-RESORT yield
+  // budget. Option A (runWarmRegistration) makes every schedule
+  // register exactly once, so a healthy drain settles in a handful of
+  // rounds; if a FUTURE change reintroduces a never-registering path
+  // (or a registration hangs), this cap turns an infinite
+  // setImmediate spin into a bounded wait + a loud warn — the failure
+  // surfaces in logs/test output instead of hanging the suite.
+  // YIELD_BUDGET_ROUNDS ≈ warm chains' pre-registration awaits depth;
+  // measured healthy drains settle in ≤ a few dozen rounds — the cap
+  // is three orders of magnitude above them and still instant to a
+  // wall clock (each round is one setImmediate hop, sub-millisecond).
+  const YIELD_BUDGET_ROUNDS = 2000;
+  let yieldRounds = 0;
   for (;;) {
     if (inFlightWarms.size > 0) {
       await Promise.allSettled([...inFlightWarms]);
@@ -249,6 +296,16 @@ export async function drainVisionWarmDescribes(): Promise<void> {
       // A pre-drain schedule has not registered yet (the launch chain
       // is inside its pre-registration awaits) — yield so it can reach
       // `warmImageDescriptionCache`.
+      if (yieldRounds >= YIELD_BUDGET_ROUNDS) {
+        logger.warn(
+          `vision cache warm drain: yield budget (${YIELD_BUDGET_ROUNDS} rounds) exhausted — ` +
+            `schedules=${schedulesAtStart} registered=${warmRegisteredEver} — ` +
+            'a scheduled warm never registered; returning WITHOUT it (hang-proof last resort, ' +
+            'task v0224-p3-warm-drain-spin — investigate the skipped registration path)',
+        );
+        return;
+      }
+      yieldRounds += 1;
       await new Promise((resolve) => setImmediate(resolve));
     } else {
       // Registry empty AND every pre-drain schedule registered — and

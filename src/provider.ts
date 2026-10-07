@@ -64,6 +64,7 @@ import {
   executeTwoPhaseVision,
   warmImageDescriptionCache,
   noteWarmScheduled,
+  runWarmRegistration,
   sha256ShortHex,
 } from './visionTwoPhase.js';
 import type {
@@ -1583,71 +1584,87 @@ export class OllamaCloudChatProvider
     token: vscode.CancellationToken,
     committedHashes: readonly string[],
   ): Promise<void> {
-    const target = resolveVisionModel(
-      primaryModel,
-      primaryConnection,
-      this.modelCatalog.list(),
-      connections,
-    );
-    if (!target) {
-      logger.info(
-        'vision cache warm: no vision-capable model resolvable — skipping (best-effort)',
+    // v0224 (P3, task v0224-p3-warm-drain-spin) — EVERY exit path of
+    // this chain must register a settled stub entry
+    // (`runWarmRegistration`) so `warmRegisteredEver` always catches up
+    // with the schedule snapshot a test drain took when THIS chain
+    // launched. The early-exit sites below describe nothing — but a
+    // test that committed hashes on such a path and then drained in
+    // its afterEach used to SPIN FOREVER (the drain waits until every
+    // pre-drain schedule has produced a settled registry entry; an
+    // unregistered early exit never produces one). Registered-stub
+    // semantics: an empty in-flight set + a settled entry — the drain
+    // waits once, finds the registry settled, returns. Production
+    // never calls the drain, so a zero-cost stub cannot change
+    // production behavior (the warm chain's decisions, logs and cache
+    // writes below are byte-identical).
+    return runWarmRegistration(async () => {
+      const target = resolveVisionModel(
+        primaryModel,
+        primaryConnection,
+        this.modelCatalog.list(),
+        connections,
       );
-      return;
-    }
-    const { model: visionModel, connection: visionConnection } = target;
-    // Per-connection key isolation (same as the two-phase path).
-    const apiKey = visionConnection
-      ? await this.authManager.getApiKeyForConnection(visionConnection)
-      : await this.authManager.getApiKey();
-    if (!apiKey && (!visionConnection || visionConnection.requiresApiKey)) {
-      logger.info(
-        'vision cache warm: no API key for the vision connection — skipping (best-effort)',
-      );
-      return;
-    }
-    const baseUrl = visionConnection
-      ? openAiBaseUrl(visionConnection)
-      : this.authManager.getBaseUrl();
-    const images = new Map<string, string>();
-    for (const hash of committedHashes) {
-      const base64 = this.warmBase64ByHash.get(hash);
-      if (base64 !== undefined) {
-        // warmImageDescriptionCache re-filters hashes already in the
-        // persistent cache — the dedupe lives there, single source.
-        images.set(hash, base64);
+      if (!target) {
+        logger.info(
+          'vision cache warm: no vision-capable model resolvable — skipping (best-effort)',
+        );
+        return;
       }
-    }
-    // (Captures absent → nothing to describe with; the D2 marker path
-    // still covers a later text-only re-send — no warm attempt.)
-    if (images.size === 0) {
-      return;
-    }
-    try {
-      await warmImageDescriptionCache({
-        visionModel,
-        visionConnection,
-        apiKey: apiKey ?? '',
-        baseUrl,
-        images,
-        token,
-      });
-    } catch (error) {
-      // D1 — the describe's throw (via `describeImageOnce`) surfaces
-      // here as a log line: the warm-up failure NEVER poisons the
-      // cache; the next text-only turn resolves the hash via the D2
-      // ledger-aware marker path.
-      logger.info(
-        `vision cache warm: describe failed — hash(es)=${committedHashes.map((h) => h.slice(0, 8)).join(',')} reason=${error instanceof Error ? error.message : String(error)}`,
-      );
-    } finally {
-      // The capture is consumed after exactly ONE warm attempt (success
-      // or failure): the hash is then either in the cache or covered by
-      // the D2 marker path — the raw bytes are worthless either way.
-      for (const hash of images.keys()) {
-        this.warmBase64ByHash.delete(hash);
+      const { model: visionModel, connection: visionConnection } = target;
+      // Per-connection key isolation (same as the two-phase path).
+      const apiKey = visionConnection
+        ? await this.authManager.getApiKeyForConnection(visionConnection)
+        : await this.authManager.getApiKey();
+      if (!apiKey && (!visionConnection || visionConnection.requiresApiKey)) {
+        logger.info(
+          'vision cache warm: no API key for the vision connection — skipping (best-effort)',
+        );
+        return;
       }
-    }
+      const baseUrl = visionConnection
+        ? openAiBaseUrl(visionConnection)
+        : this.authManager.getBaseUrl();
+      const images = new Map<string, string>();
+      for (const hash of committedHashes) {
+        const base64 = this.warmBase64ByHash.get(hash);
+        if (base64 !== undefined) {
+          // warmImageDescriptionCache re-filters hashes already in the
+          // persistent cache — the dedupe lives there, single source.
+          images.set(hash, base64);
+        }
+      }
+      // (Captures absent → nothing to describe with; the D2 marker path
+      // still covers a later text-only re-send — no warm attempt.)
+      if (images.size === 0) {
+        return;
+      }
+      try {
+        await warmImageDescriptionCache({
+          visionModel,
+          visionConnection,
+          apiKey: apiKey ?? '',
+          baseUrl,
+          images,
+          token,
+        });
+      } catch (error) {
+        // D1 — the describe's throw (via `describeImageOnce`) surfaces
+        // here as a log line: the warm-up failure NEVER poisons the
+        // cache; the next text-only turn resolves the hash via the D2
+        // ledger-aware marker path.
+        logger.info(
+          `vision cache warm: describe failed — hash(es)=${committedHashes.map((h) => h.slice(0, 8)).join(',')} reason=${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        // The capture is consumed after exactly ONE warm attempt (success
+        // or failure): the hash is then either in the cache or covered by
+        // the D2 marker path — the raw bytes are worthless either way.
+        for (const hash of images.keys()) {
+          this.warmBase64ByHash.delete(hash);
+        }
+      }
+    });
   }
 
   async provideTokenCount(
