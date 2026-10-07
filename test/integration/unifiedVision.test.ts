@@ -1884,7 +1884,108 @@ describe('vision cache warm + led switch: text-only fallback on a no-new-image t
     );
     assert.equal(turn3Annotations.length, 0, 'turn 3: NO describe annotation');
   });
+
+  // P3 hang-proofing (v0224-p3-warm-drain-spin) — launchWarmDescribe
+  // early-exits WITHOUT registering a warm when (a) no vision model
+  // resolves, (b) no API key, (c) all captures filtered. A test that
+  // commits hashes on such a path and drains in afterEach used to spin
+  // FOREVER in the drain's setImmediate loop (warmRegisteredEver never
+  // reaches the schedule snapshot). Pin: the drain must COMPLETE —
+  // and fast (no cap-round spinning). The drain seam is race-guarded
+  // here (`drainWithGuard`) so a regression FAILS this test with a
+  // clear message instead of hanging the whole suite at the afterEach.
+  it('P3: turn commits hashes on a no-vision-model path (empty catalog → warm early-exits without registering) → the afterEach drain completes instead of spinning', async function () {
+    this.timeout(10000);
+    configure({
+      'visionHistory.mode': 'marker',
+      // No visionFallback.model pinned — resolution falls to
+      // auto-search over the catalog BELOW.
+      'visionFallback.enabled': true,
+      'visionFallback.mode': 'two-phase',
+    });
+    // Catalog refresh returns ONLY the text-only primary → the resolved
+    // catalog has NO vision-capable model → resolveVisionModel returns
+    // null → launchWarmDescribe early-exits at ~L1592 WITHOUT
+    // registering anything into inFlightWarms. kimi-k3's catalog ENTRY
+    // itself stays (imageInput comes from the SNAPSHOT; the refresh
+    // only replaces catalog membership via the fetched ids) — the
+    // primary dispatch works, but no vision model EXCEPT the primary
+    // remains, and resolveVisionModel skips the primary itself.
+    global.fetch = (async (input: string | URL) => {
+      const urlStr = typeof input === 'string' ? input : input.toString();
+      if (urlStr.endsWith('/models')) {
+        return new Response(
+          JSON.stringify({ data: [{ id: 'kimi-k3' }, { id: 'gpt-oss:120b' }] }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      }
+      chatCalls.push({ url: urlStr, body: {} });
+      return new Response(
+        streamFromChunks([
+          encode('data: {"choices":[{"delta":{"content":"answer from primary"}}]}\n'),
+          encode('data: [DONE]\n'),
+        ]),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const provider = new OllamaCloudChatProvider(makeMockContext());
+    await provider.syncModelCatalog(true); // list() = [gpt-oss:120b] only
+
+    // A vision-capable primary in marker mode served the image RAW and
+    // scheduled the warm describe (which early-exits unregistered).
+    await provider.provideLanguageModelChatResponse(
+      chatInfoFor('kimi-k3'),
+      [imageMsg(IMG_A)],
+      {
+        modelOptions: {},
+        justification: 'test',
+      } as unknown as vscode.ProvideLanguageModelChatResponseOptions,
+      makeProgress(),
+      new vscode.CancellationTokenSource().token,
+    );
+    assert.equal(chatCalls.length, 1, 'the primary dispatched exactly once');
+
+    // THE SEAM UNDER TEST: this afterEach-shaped drain used to spin
+    // forever — warmSchedulesIssued=1, warmRegisteredEver=0. The guard
+    // turns a future regression into a failing test, not a hung suite.
+    const drainStart = Date.now();
+    await P3_drainWithGuard();
+    const drainMs = Date.now() - drainStart;
+    assert.ok(
+      drainMs < 500,
+      `drain must settle fast (got ${drainMs}ms — a near-500ms settle means the cap rounds, not the stub, resolved it)`,
+    );
+  });
 });
+
+/**
+ * P3 pin guard — drains with a HARD `ms` budget so a never-settling
+ * drain REJECTS (failing the pin with a clear message) instead of
+ * hanging the suite. Races the drain against `Promise.race`'s reject;
+ * a leak of the loser is harmless (the drain resolves into the void).
+ */
+async function P3_drainWithGuard(ms = 3000): Promise<void> {
+  await Promise.race([
+    drainVisionWarmDescribes(),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () =>
+          reject(
+            new Error(
+              'REGRESSION: drainVisionWarmDescribes did not settle within ' +
+                `${ms}ms — an early-exiting launchWarmDescribe registered ` +
+                'no stub entry and the drain spun on the schedule snapshot',
+            ),
+          ),
+        ms,
+      ),
+    ),
+  ]);
+}
 
 /** Polls `cond` until it holds; rejects after `ms` (test pacing for async fetch stubs). */
 function waitFor(cond: () => boolean, ms = 2000): Promise<void> {
