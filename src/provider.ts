@@ -571,6 +571,34 @@ export class OllamaCloudChatProvider
     vscode.window.showInformationMessage('Ollama Cloud API key removed.');
   }
 
+  /**
+   * Prompts for a connection and stores that connection's API key in
+   * SecretStorage (`ollamaCloud.apiKey.<id>`). The cloud connection is
+   * excluded — it keeps the legacy shared key path.
+   */
+  async configureConnectionApiKey(): Promise<void> {
+    const savedId = await this.authManager.promptForApiKeyForConnection(
+      loadConnections(),
+    );
+    if (savedId) {
+      this.onDidChangeLanguageModelChatInformationEmitter.fire();
+      void this.syncModelCatalog(true);
+    }
+  }
+
+  /**
+   * Prompts for a connection and removes its stored API key.
+   */
+  async clearConnectionApiKey(): Promise<void> {
+    const clearedId = await this.authManager.deleteApiKeyForConnectionPicked(
+      loadConnections(),
+    );
+    if (clearedId) {
+      this.onDidChangeLanguageModelChatInformationEmitter.fire();
+      void this.syncModelCatalog(true);
+    }
+  }
+
   async syncModelCatalog(force = false): Promise<void> {
     const now = Date.now();
     if (

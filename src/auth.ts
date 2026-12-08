@@ -125,6 +125,84 @@ export class AuthManager {
     return true;
   }
 
+  /**
+   * Prompts for an API key for a SPECIFIC connection and stores it under
+   * the per-connection SecretStorage key (`ollamaCloud.apiKey.<id>`).
+   * Cloud keeps the legacy shared key path. Returns the connection id
+   * when a key was saved, undefined when the user cancelled.
+   */
+  async promptForApiKeyForConnection(
+    connections: readonly ConnectionConfig[],
+  ): Promise<string | undefined> {
+    const eligible = connections.filter((c) => c.id !== 'cloud');
+    if (eligible.length === 0) {
+      vscode.window.showInformationMessage(
+        'No non-cloud connections configured.',
+      );
+      return undefined;
+    }
+    const picked = await vscode.window.showQuickPick(
+      eligible.map((c) => ({
+        label: c.label || c.id,
+        description: c.id,
+        connection: c,
+      })),
+      { placeHolder: 'Choose a connection to set its API key' },
+    );
+    if (!picked) {
+      return undefined;
+    }
+    const secretKey = apiKeySecretKey(picked.connection.id);
+    const existingApiKey = (await this.context.secrets.get(secretKey))?.trim();
+    const value = await vscode.window.showInputBox({
+      prompt: existingApiKey
+        ? `Update the API key for "${picked.connection.id}"`
+        : `Enter the API key for "${picked.connection.id}"`,
+      password: true,
+      ignoreFocusOut: true,
+      validateInput: (input) => {
+        if (!input.trim()) {
+          return 'API key cannot be empty.';
+        }
+        return undefined;
+      },
+    });
+    if (!value) {
+      return undefined;
+    }
+    await this.setApiKeyForConnection(picked.connection.id, value.trim());
+    vscode.window.showInformationMessage(
+      `API key for "${picked.connection.id}" saved to SecretStorage.`,
+    );
+    return picked.connection.id;
+  }
+
+  /**
+   * Prompts for a connection and deletes that connection's stored key.
+   * The cloud legacy key is not reachable here (use Clear API Key).
+   */
+  async deleteApiKeyForConnectionPicked(
+    connections: readonly ConnectionConfig[],
+  ): Promise<string | undefined> {
+    const eligible = connections.filter((c) => c.id !== 'cloud');
+    const picked = await vscode.window.showQuickPick(
+      eligible.map((c) => ({
+        label: c.label || c.id,
+        description: c.id,
+        connection: c,
+      })),
+      { placeHolder: 'Choose a connection to clear its API key' },
+    );
+    if (!picked) {
+      return undefined;
+    }
+    await this.deleteApiKeyForConnection(picked.connection.id);
+    vscode.window.showInformationMessage(
+      `API key for "${picked.connection.id}" removed.`,
+    );
+    return picked.connection.id;
+  }
+
   getBaseUrl(): string {
     const configured = vscode.workspace
       .getConfiguration('ollamaCloud')

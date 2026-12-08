@@ -146,6 +146,12 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.registerCommand('ollamaCloud.clearApiKey', () =>
         provider.clearApiKey(),
       ),
+      vscode.commands.registerCommand('ollamaCloud.setConnectionApiKey', () =>
+        provider.configureConnectionApiKey(),
+      ),
+      vscode.commands.registerCommand('ollamaCloud.clearConnectionApiKey', () =>
+        provider.clearConnectionApiKey(),
+      ),
       vscode.commands.registerCommand('ollamaCloud.showRegisteredModels', () =>
         provider.showRegisteredModels(),
       ),

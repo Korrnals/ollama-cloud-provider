@@ -92,6 +92,16 @@
         "command": "ollamaCloud.collectDiagnostics",
         "title": "Ollama Cloud: Collect Diagnostics",
         "category": "Ollama Cloud"
+      },
+      {
+        "command": "ollamaCloud.setConnectionApiKey",
+        "title": "Ollama Cloud: Set API Key for Connection",
+        "category": "Ollama Cloud"
+      },
+      {
+        "command": "ollamaCloud.clearConnectionApiKey",
+        "title": "Ollama Cloud: Clear API Key for Connection",
+        "category": "Ollama Cloud"
       }
     ],
     "configuration": {
