@@ -770,6 +770,9 @@ export class OllamaCloudChatProvider
     _token: vscode.CancellationToken,
   ): Promise<vscode.LanguageModelChatInformation[]> {
     const hasApiKey = await this.authManager.hasApiKey();
+    logger.info(
+      `provideLanguageModelChatInformation: catalog=${this.modelCatalog.list().length} hasApiKey=${hasApiKey}`,
+    );
     // Issue #41 — Strand 2: pass the model's connection so the tooltip
     // can show the effective endpoint. Resolved once per call. (Review
     // fix Finding 5: the previous `?? (cloud ? find cloud : undefined)`
