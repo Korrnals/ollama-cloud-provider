@@ -49,11 +49,11 @@
     "commands": [
       {
         "command": "ollamaCloud.setApiKey",
-        "title": "Ollama Cloud: Set API Key"
+        "title": "Ollama Cloud: Set API Key (legacy ollama.com)"
       },
       {
         "command": "ollamaCloud.clearApiKey",
-        "title": "Ollama Cloud: Clear API Key"
+        "title": "Ollama Cloud: Clear API Key (legacy ollama.com)"
       },
       {
         "command": "ollamaCloud.showRegisteredModels",
