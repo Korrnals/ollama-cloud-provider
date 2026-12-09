@@ -448,7 +448,7 @@ export class ModelCatalog {
               apiKey,
             },
             this.ssrfGuardFactory(
-              connection.type === 'local'
+              connection.type === 'local' || connection.type === 'lan'
                 ? { allowLoopback: true, allowPrivateRanges: true }
                 : undefined,
             ),

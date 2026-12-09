@@ -313,7 +313,8 @@ export async function executePassThrough(
   // retry would bill twice (ADR 0001/0005). The vision model answers
   // directly (pass-through), so the same dispatch applies.
   const connectionId = visionConnection?.id ?? 'cloud';
-  const isLocal = visionConnection?.type === 'local';
+  const isLocal =
+    visionConnection?.type === 'local' || visionConnection?.type === 'lan';
   const connectionPreferred = visionConnection?.preferredEndpoint ?? 'auto';
   const globalPreferred = vscode.workspace
     .getConfiguration('ollamaCloud')

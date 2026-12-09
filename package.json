@@ -2,7 +2,7 @@
   "name": "ollama-cloud-provider",
   "displayName": "Ollama Cloud Provider",
   "description": "Security-hardened Ollama Cloud language model provider for VS Code Copilot Chat.",
-  "version": "0.22.4",
+  "version": "0.23.0",
   "type": "module",
   "publisher": "Korrnals",
   "icon": "media/ollama-cloud-provider-icon.png",
@@ -164,10 +164,11 @@
                 "enum": [
                   "cloud",
                   "local",
+                  "lan",
                   "remote",
                   "custom"
                 ],
-                "description": "Connection type. Drives the origin label (Cloud/Local/VPS/custom) and the default allowedBaseUrls."
+                "description": "Connection type. Drives the origin label (Cloud/Local/LAN/VPS/custom), the SSRF guard profile (local and lan allow loopback + private ranges), and the default endpoint. 'lan' is for self-hosted gateways on corporate/LAN addresses that resolve to private IPs."
               },
               "enabled": {
                 "type": "boolean",

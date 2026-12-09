@@ -103,7 +103,7 @@ const PROVIDER_TOOLTIP = 'Ollama Cloud';
  * so it is safe to surface in a tooltip and in the output log.
  */
 function resolveEndpointLabel(connection: ConnectionConfig | undefined): string {
-  if (!connection || connection.type === 'local') {
+  if (!connection || connection.type === 'local' || connection.type === 'lan') {
     return '/chat/completions (local)';
   }
   const preferred = connection.preferredEndpoint ?? 'auto';
@@ -1075,7 +1075,7 @@ export class OllamaCloudChatProvider
       // no DNS resolution at construction. Declared early so the
       // legacy `client` below (and all dispatch branches) can thread
       // it through.
-      const isLocalConnection = connection?.type === 'local';
+      const isLocalConnection = connection?.type === 'local' || connection?.type === 'lan';
       const ssrfGuard: SsrfGuard = isLocalConnection
         ? createProductionSsrfGuard({ allowLoopback: true, allowPrivateRanges: true })
         : createProductionSsrfGuard({
@@ -1171,7 +1171,7 @@ export class OllamaCloudChatProvider
       // `endpointExplicitUnavailableError` below.
       const endpointConnection = connection ?? cloudConnection;
       const connectionPreferred = endpointConnection?.preferredEndpoint ?? 'auto';
-      const isLocal = endpointConnection?.type === 'local';
+      const isLocal = endpointConnection?.type === 'local' || endpointConnection?.type === 'lan';
       const connectionId = endpointConnection?.id ?? 'cloud';
 
       // ArchCom 0011c Fix 2 — retired-model tracking. Guard so a single

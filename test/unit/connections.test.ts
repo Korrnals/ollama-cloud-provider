@@ -557,7 +557,7 @@ describe('connections.openAiBaseUrl — baseUrl + openaiCompatiblePath', () => {
 describe('connections.loadConnections — preferredEndpoint normalization', () => {
   function preferredEndpointFor(
     preferredEndpoint: unknown,
-    type: 'local' | 'remote' = 'remote',
+    type: 'local' | 'lan' | 'remote' = 'remote',
   ): ConnectionConfig['preferredEndpoint'] {
     setConfig({
       baseUrl: 'https://ollama.com/v1',
@@ -607,4 +607,50 @@ describe('connections.loadConnections — preferredEndpoint normalization', () =
   it('falls back to "chat" for undefined on a local connection', () => {
     assert.equal(preferredEndpointFor(undefined, 'local'), 'chat');
   });
+
+  it('falls back to "chat" for undefined on a lan connection', () => {
+    assert.equal(preferredEndpointFor(undefined, 'lan'), 'chat');
+  });
+
+  it('falls back to "chat" for an invalid value on a lan connection', () => {
+    assert.equal(preferredEndpointFor('yolo', 'lan'), 'chat');
+  });
+});
+
+describe('connections — lan connection type', () => {
+  function makeConn(
+    id: string,
+    type: ConnectionConfig['type'],
+  ): ConnectionConfig {
+    return {
+      id,
+      label: id,
+      type,
+      enabled: true,
+      baseUrl: 'https://example.com/v1',
+      openaiCompatiblePath: '',
+      allowedBaseUrls: ['https://example.com/v1'],
+      visionModels: [],
+      requiresApiKey: true,
+      preferredEndpoint: 'auto',
+      contextFilter: 'auto',
+    };
+  }
+  it('origin label is LAN for the lan type', () => {
+    assert.equal(connectionOriginLabel(makeConn('lan', 'lan')), 'LAN');
+  });
+
+  it('lan type is accepted verbatim by normalizeConnectionType', () => {
+    setConfig({
+      connections: [
+        { id: 'agentsgw', label: 'AgentsGW', type: 'lan', baseUrl: 'https://gw.lab/v1' },
+      ],
+    });
+    const connections = loadConnections();
+    const agentsgw = connections.find((c) => c.id === 'agentsgw');
+    assert.ok(agentsgw, 'agentsgw connection must be present');
+    assert.equal(agentsgw.type, 'lan');
+    assert.equal(agentsgw.label, 'AgentsGW');
+  });
+
 });

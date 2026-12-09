@@ -28,7 +28,7 @@ import * as vscode from 'vscode';
  * (Cloud: / Local: / VPS: / custom) and the default `allowedBaseUrls`
  * resolution when the user does not declare one.
  */
-export type ConnectionType = 'cloud' | 'local' | 'remote' | 'custom';
+export type ConnectionType = 'cloud' | 'local' | 'lan' | 'remote' | 'custom';
 
 /**
  * ADR 0006 — preferred endpoint selection. See `ConnectionConfig.preferredEndpoint`.
@@ -188,6 +188,8 @@ export function connectionOriginLabel(connection: ConnectionConfig): string {
       return 'Cloud';
     case 'local':
       return 'Local';
+    case 'lan':
+      return 'LAN';
     case 'remote':
       return 'VPS';
     case 'custom':
@@ -382,6 +384,7 @@ function normalizeConnectionType(
   if (
     value === 'cloud' ||
     value === 'local' ||
+    value === 'lan' ||
     value === 'remote' ||
     value === 'custom'
   ) {
@@ -411,6 +414,8 @@ function defaultLabelForType(type: ConnectionType): string {
       return 'Cloud';
     case 'local':
       return 'Local';
+    case 'lan':
+      return 'LAN';
     case 'remote':
       return 'VPS';
     case 'custom':
@@ -495,7 +500,7 @@ function normalizePreferredEndpoint(
   ) {
     return value;
   }
-  return type === 'local' ? 'chat' : 'auto';
+  return type === 'local' || type === 'lan' ? 'chat' : 'auto';
 }
 
 /**
