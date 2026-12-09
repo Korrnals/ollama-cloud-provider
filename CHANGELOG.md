@@ -3,6 +3,16 @@
 All notable changes to ollama-cloud-provider are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), adheres to [SemVer 2.0.0](https://semver.org/).
 
+## [0.23.0] - 2026-12-09
+
+MINOR release — new `lan` connection type for self-hosted gateways on corporate/LAN addresses.
+
+### Added
+- **`lan` connection type** — for gateways whose hostname resolves to a private (RFC-1918) address. The SSRF guard profile for `lan` matches `local` (loopback + private ranges allowed), so a corporate gateway like `https://gw.corp.lab/llm/v1` works without tripping the private-range block that `remote` connections hit. Origin label in the picker: `LAN/<model>`. Default endpoint: `chat` (self-hosted OpenAI-compatible deployments serve `/chat/completions`).
+
+### Changed
+- All `type === 'local'` gates that control the SSRF profile and endpoint defaults now accept `lan` as an equivalent (connections normalization, model catalog probes, request-path guards, vision fallback).
+
 ## [0.22.4] - 2026-12-09
 
 PATCH release — per-connection API keys for self-hosted gateways, plus the AgentsGW-onboarding diagnostics from the first live deployment.
