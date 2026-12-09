@@ -3,6 +3,13 @@
 All notable changes to ollama-cloud-provider are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), adheres to [SemVer 2.0.0](https://semver.org/).
 
+## [0.23.1] - 2026-12-09
+
+PATCH release — the `lan` SSRF profile now covers per-connection catalog fetches.
+
+### Fixed
+- **`lan` connections are no longer blocked by the SSRF guard during model discovery** — the capability-probe path got the LAN profile in 0.23.0, but `fetchModelIdsForConnection` (the `/v1/models` → `/api/tags` discovery) still used the strict profile, so a `lan` gateway resolving to a private address was skipped entirely: its models never reached the picker. Both fetch boundaries now honour the LAN profile.
+
 ## [0.23.0] - 2026-12-09
 
 MINOR release — new `lan` connection type for self-hosted gateways on corporate/LAN addresses.

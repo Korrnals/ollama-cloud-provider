@@ -532,7 +532,7 @@ export class ModelCatalog {
     // allow loopback + RFC 1918 (LAN-hosted Ollama); everything else
     // uses the strict profile.
     const ssrfGuard = this.ssrfGuardFactory(
-      connection.type === 'local'
+      connection.type === 'local' || connection.type === 'lan'
         ? { allowLoopback: true, allowPrivateRanges: true }
         : undefined,
     );
