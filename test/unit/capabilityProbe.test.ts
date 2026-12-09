@@ -25,7 +25,7 @@ import {
   type ProbeContext,
 } from '../../src/capabilityProbe.js';
 import { logger } from '../../src/logger.js';
-import type { SsrfGuard } from '../../src/ssrfGuard.js';
+import type { SsrfGuard, SsrfGuardOptions } from '../../src/ssrfGuard.js';
 
 const CLOUD_CTX: ProbeContext = { connectionId: 'cloud', rootUrl: 'https://ollama.com' };
 
@@ -576,5 +576,108 @@ describe('capabilityProbe — catalog integration auth (Security gate B1 regress
     } finally {
       stopLogCapture();
     }
+  });
+});
+
+describe('modelCatalog — LAN SSRF profile on catalog fetches (0.23.1)', () => {
+  const ORIGINAL_FETCH = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = ORIGINAL_FETCH;
+  });
+
+  function guardOptionCapturingFactory(
+    captured: (SsrfGuardOptions | undefined)[],
+  ): (options?: SsrfGuardOptions) => SsrfGuard {
+    return (options) => {
+      captured.push(options);
+      return { assertUrlAllowed: async () => undefined } as unknown as SsrfGuard;
+    };
+  }
+
+  function lanConn() {
+    return {
+      id: 'agentsgw',
+      type: 'lan' as const,
+      label: 'AgentsGW',
+      baseUrl: 'https://axioma-ai1.lab/agentsgw/v1',
+      allowedBaseUrls: ['https://axioma-ai1.lab/agentsgw/v1'],
+      requiresApiKey: true,
+      enabled: true,
+      openaiCompatiblePath: '',
+      visionModels: [],
+      preferredEndpoint: 'chat' as const,
+      contextFilter: 'auto' as const,
+    };
+  }
+
+  it('fetchModelIdsForConnection passes the LAN profile (loopback+private) for lan connections', async () => {
+    const captured: (SsrfGuardOptions | undefined)[] = [];
+    globalThis.fetch = (async (input: string | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/v1/models')) {
+        return jsonResponse({ data: [{ id: 'qwen4:35b-a3b-q4ks' }] });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+    const auth = {
+      getApiKey: async () => undefined,
+      getApiKeyForConnection: async () => 'agentsgw-token',
+      getBaseUrl: () => 'https://ollama.com/v1',
+      getRootUrl: () => 'https://ollama.com',
+    };
+    const { ModelCatalog } = await import('../../src/modelCatalog.js');
+    const catalog = new ModelCatalog(
+      auth as never,
+      guardOptionCapturingFactory(captured),
+    );
+    await catalog.refreshForConnections([lanConn()]);
+    const fetchOptions = captured.filter((o) => o !== undefined);
+    assert.ok(fetchOptions.length > 0, 'guard created with LAN options');
+    assert.deepEqual(
+      fetchOptions[0],
+      { allowLoopback: true, allowPrivateRanges: true },
+      'lan connection must get the LAN (loopback+private) guard profile',
+    );
+  });
+
+  it('remote connections still get the strict profile (undefined options)', async () => {
+    const captured: (SsrfGuardOptions | undefined)[] = [];
+    globalThis.fetch = (async (input: string | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/v1/models')) {
+        return jsonResponse({ data: [{ id: 'some-model' }] });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+    const auth = {
+      getApiKey: async () => 'key',
+      getApiKeyForConnection: async () => 'key',
+      getBaseUrl: () => 'https://ollama.com/v1',
+      getRootUrl: () => 'https://ollama.com',
+    };
+    const { ModelCatalog } = await import('../../src/modelCatalog.js');
+    const catalog = new ModelCatalog(
+      auth as never,
+      guardOptionCapturingFactory(captured),
+    );
+    await catalog.refreshForConnections([
+      {
+        id: 'vps1',
+        type: 'remote' as const,
+        label: 'VPS',
+        baseUrl: 'https://vps.example.com/v1',
+        allowedBaseUrls: ['https://vps.example.com/v1'],
+        requiresApiKey: true,
+        enabled: true,
+        openaiCompatiblePath: '',
+        visionModels: [],
+        preferredEndpoint: 'auto' as const,
+        contextFilter: 'auto' as const,
+      },
+    ]);
+    assert.ok(
+      captured.includes(undefined),
+      'remote connection must use the strict (undefined) profile',
+    );
   });
 });
