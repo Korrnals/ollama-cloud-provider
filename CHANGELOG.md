@@ -3,7 +3,18 @@
 All notable changes to ollama-cloud-provider are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), adheres to [SemVer 2.0.0](https://semver.org/).
 
-## [Unreleased]
+## [0.22.4] - 2026-12-09
+
+PATCH release — per-connection API keys for self-hosted gateways, plus the AgentsGW-onboarding diagnostics from the first live deployment.
+
+### Added
+- **Per-connection API key commands** — new `Ollama Cloud: Set API Key for Connection` / `Clear API Key for Connection`: a QuickPick over non-cloud connections, then a password prompt; the key is stored in SecretStorage under `ollamaCloud.apiKey.<id>` (the resolution side existed since the multi-connection work, the write side was missing). After a save the catalog sync re-runs, so the picker picks up the connection's models without a restart. The cloud connection keeps the legacy shared-key path; existing `Set/Clear API Key` behavior is unchanged.
+
+### Changed
+- **Legacy API-key commands retitled** to `…(legacy ollama.com)` so the per-connection commands are the obvious choice for self-hosted endpoints.
+
+### Diagnostics
+- `provideLanguageModelChatInformation` now logs the catalog size and key state on every call — one-line proof of what the extension hands to VS Code when a chat picker does not show a connection's models.
 
 ## [0.22.3] - 2026-10-07
 
